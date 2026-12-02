@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HandWalkthroughApp() }
+        setContent { RangeTrainerApp() }
     }
 }
 
@@ -78,11 +78,78 @@ private fun handAt(row: Int, col: Int): String = when {
     else -> ranks[col] + ranks[row] + "o"
 }
 
+
+private enum class AppMode { HAND_WALKTHROUGH, POSITION_DRILL }
 @Composable
-private fun HandWalkthroughApp() {
+private fun RangeTrainerApp() {
+    var appMode by remember { mutableStateOf(AppMode.HAND_WALKTHROUGH) }
+    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF80CBC4), secondary = Color(0xFFFFD180), background = Color(0xFF101714), surface = Color(0xFF1A2520), onBackground = Color(0xFFE8F0EC), onSurface = Color(0xFFE8F0EC))) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { appMode = AppMode.HAND_WALKTHROUGH }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (appMode == AppMode.HAND_WALKTHROUGH) MaterialTheme.colorScheme.primary else Color(0xFF34423B), contentColor = if (appMode == AppMode.HAND_WALKTHROUGH) Color(0xFF102019) else Color.White)) { Text("Hand walkthrough", fontSize = 12.sp) }
+                Button(onClick = { appMode = AppMode.POSITION_DRILL }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (appMode == AppMode.POSITION_DRILL) MaterialTheme.colorScheme.primary else Color(0xFF34423B), contentColor = if (appMode == AppMode.POSITION_DRILL) Color(0xFF102019) else Color.White)) { Text("Position drills", fontSize = 12.sp) }
+            }
+            if (appMode == AppMode.HAND_WALKTHROUGH) HandWalkthroughScreen() else PositionDrillScreen()
+        }
+    }
+}
+private data class DrillScenario(val title:String,val position:String,val hand:String,val action:String,val board:String,val choices:List<String>,val acceptable:Set<String>,val answer:String,val explanation:String,val rangeNote:String)
+private val drillScenarios = listOf(
+    DrillScenario("Button vs Cutoff open","BTN","As 9s","CO opens to 2.5 BB · blinds fold","",listOf("Fold","Call","3-bet to 7.5–8 BB"),setOf("Call","3-bet to 7.5–8 BB"),"Call or 3-bet","A suited ace blocks some strong continues and retains postflop playability. Both calling and 3-betting can be viable depending on configuration.","The Button can apply pressure to a Cutoff opening range while retaining position postflop."),
+    DrillScenario("Cutoff first in","CO","Kc Qc","Action folds to you","",listOf("Fold","Open to 2–2.5 BB","Limp"),setOf("Open to 2–2.5 BB"),"Open to 2–2.5 BB","KQs is a strong, playable hand that belongs in a normal Cutoff opening range.","Opening ranges widen as you move closer to the Button because fewer players remain behind you."),
+    DrillScenario("Big blind vs Button","BB","7h 6h","BTN opens to 2.5 BB · SB folds","",listOf("Fold","Call","3-bet to 11 BB"),setOf("Call"),"Call","A suited connected hand realizes equity reasonably well at a favorable price against a wide Button opening range.","The Big Blind defends wider because the blind is already invested and it closes the action."),
+    DrillScenario("Single-raised pot · Button","BTN","Ah Qh","CO opened · you called · CO checks","Qd 8c 3s",listOf("Check back","Bet ⅓ pot","Bet ¾ pot"),setOf("Check back","Bet ⅓ pot"),"Check back or bet ⅓ pot","Top pair with a strong kicker can value bet small or check to protect the checking range.","Ask which worse hands call, which better hands continue, and which draws benefit from a free card."),
+    DrillScenario("Turn · Flush draw","CO","Ks Qs","You raised preflop · BB called · BB checks","Jc 8s 3s 2d",listOf("Check","Bet ½ pot","Bet pot"),setOf("Check","Bet ½ pot"),"Check or bet ½ pot","A strong flush draw plus overcards has equity and can generate fold equity as a semi-bluff.","Prefer draws with useful blockers and strong improvement potential."),
+    DrillScenario("River · Bluff catcher","BB","Ad Jc","You called preflop · checked flop and turn · BTN bets ¾ pot","Kd 8s 4c 2h 2d",listOf("Fold","Call","Raise"),setOf("Fold"),"Fold","Ace-high has little showdown value and is a poor bluff catcher on this runout.","Estimate value combinations and missed draws; compare the required bluff frequency with plausible bluffs.")
+)
+@Composable
+private fun PositionDrillScreen() {
+    var index by remember { mutableIntStateOf(0) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var evaluated by remember { mutableStateOf(false) }
+    var correct by remember { mutableIntStateOf(0) }
+    var attempts by remember { mutableIntStateOf(0) }
+    var filter by remember { mutableStateOf("All") }
+    val pool = drillScenarios.filter { filter == "All" || (filter == "Preflop" && it.board.isBlank()) || (filter == "Postflop" && it.board.isNotBlank()) }
+    val scenario = pool[index % pool.size]
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("POSITION DRILLS", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text("Practice decisions by position", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("All","Preflop","Postflop").forEach { f -> FilterChip(selected = filter == f, onClick = { filter=f; index=0; selected=null; evaluated=false }, label = { Text(f) }) } }
+        Text("Score: $correct / $attempts correct · Offline practice", color = Color.LightGray, fontSize = 12.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(scenario.title.uppercase(), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("POSITION  ${scenario.position}   ·   STACK  100 BB", color = Color.LightGray, fontSize = 11.sp)
+                Box(Modifier.fillMaxWidth().background(Color(0xFF174C3B), RoundedCornerShape(12.dp)).padding(20.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(scenario.hand, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold); if (scenario.board.isNotBlank()) Text("BOARD  ${scenario.board}", color = Color.White, fontSize = 13.sp) }
+                }
+                Text("ACTION", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text(scenario.action, fontSize = 15.sp)
+                Text("Choose your action", fontWeight = FontWeight.Bold)
+                scenario.choices.forEach { choice -> OutlinedButton(onClick = { if (!evaluated) selected=choice }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected==choice) Color(0xFF24483C) else Color.Transparent, contentColor = Color.White)) { Text(choice, modifier = Modifier.fillMaxWidth()) } }
+                Button(onClick = { if (!evaluated && selected!=null) { attempts++; if (selected in scenario.acceptable) correct++; evaluated=true } }, enabled = selected!=null && !evaluated, modifier = Modifier.fillMaxWidth()) { Text("Evaluate decision") }
+                if (evaluated) {
+                    val good = selected in scenario.acceptable
+                    Text(if (good) "Good decision" else "Review this decision", color = if (good) Color(0xFF80CBC4) else Color(0xFFFFB4AB), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("Training baseline: ${scenario.answer}", fontWeight = FontWeight.SemiBold)
+                    Text(scenario.explanation, fontSize = 13.sp)
+                    Text("RANGE REASONING", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text(scenario.rangeNote, fontSize = 13.sp)
+                    Button(onClick = { index++; selected=null; evaluated=false }, modifier = Modifier.fillMaxWidth()) { Text("Next drill") }
+                }
+            }
+        }
+        Text("Curated practice examples. These are heuristics, not solver-derived frequencies.", color = Color.LightGray, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun HandWalkthroughScreen() {
     var streetIndex by remember { mutableIntStateOf(0) }
     var villainRange by remember { mutableStateOf(setOf<String>()) }
     var selectedCategories by remember { mutableStateOf(setOf<String>()) }
+    var lastRangeChange by remember { mutableStateOf("Select a group or individual hand to begin.") }
     var rangeInputMode by remember { mutableIntStateOf(0) }
     var rangeChecked by remember { mutableStateOf(false) }
     var selectedAction by remember { mutableStateOf<String?>(null) }
@@ -96,6 +163,7 @@ private fun HandWalkthroughApp() {
         } else streetIndex++
         villainRange = emptySet()
         selectedCategories = emptySet()
+        lastRangeChange = "Select a group or individual hand to begin."
         rangeChecked = false
         selectedAction = null
         actionEvaluated = false
@@ -156,8 +224,10 @@ private fun HandWalkthroughApp() {
                             if (rangeInputMode == 0) {
                                 Text("Tap individual hand classes to include or remove them.", color = Color.LightGray, fontSize = 12.sp)
                                 RangeMatrix(villainRange) { hand ->
-                                    villainRange = if (hand in villainRange) villainRange - hand else villainRange + hand
+                                    val removing = hand in villainRange
+                                    villainRange = if (removing) villainRange - hand else villainRange + hand
                                     selectedCategories = emptySet()
+                                    lastRangeChange = "$hand ${if (removing) "removed" else "added"} · ${villainRange.size} hand classes in range"
                                 }
                             } else {
                                 Text("Select broad hand groups. You can combine categories to build a rough range, then switch to the matrix to refine it.", color = Color.LightGray, fontSize = 12.sp)
@@ -172,6 +242,7 @@ private fun HandWalkthroughApp() {
                                                         .filter { it.name in selectedCategories }
                                                         .flatMap { it.hands }
                                                         .toSet()
+                                                    lastRangeChange = "${category.name} ${if (active) "deselected" else "selected"} · ${villainRange.size} unique hand classes across ${selectedCategories.size} groups"
                                                 },
                                                 modifier = Modifier.weight(1f),
                                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -190,9 +261,20 @@ private fun HandWalkthroughApp() {
                                     }
                                 }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(villainRange.size.toString() + " of 169 classes selected", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text("Pairs · suited · offsuit", color = Color.LightGray, fontSize = 10.sp)
+                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF22332B)), shape = RoundedCornerShape(12.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text("LIVE RANGE FEEDBACK", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text(lastRangeChange, fontSize = 12.sp)
+                                    val pairs = villainRange.count { it.length == 2 }
+                                    val suited = villainRange.count { it.endsWith("s") }
+                                    val offsuit = villainRange.count { it.endsWith("o") }
+                                    Text("@@{villainRange.size} / 169 unique classes · $pairs pairs · $suited suited · $offsuit offsuit", color = Color.LightGray, fontSize = 11.sp)
+                                    if (rangeInputMode == 1) {
+                                        Text(if (selectedCategories.isEmpty()) "No groups active." else "Active groups: @@{selectedCategories.sorted().joinToString(", ")}", color = Color(0xFFFFD180), fontSize = 11.sp)
+                                    } else {
+                                        Text("Matrix edits clear the group tags; the hand selection remains intact.", color = Color.LightGray, fontSize = 10.sp)
+                                    }
+                                }
                             }
                             if (rangeChecked) {
                                 Text("RANGE REASONING", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
