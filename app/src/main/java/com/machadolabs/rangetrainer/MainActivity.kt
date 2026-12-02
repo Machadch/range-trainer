@@ -268,9 +268,9 @@ private fun HandWalkthroughScreen() {
                                     val pairs = villainRange.count { it.length == 2 }
                                     val suited = villainRange.count { it.endsWith("s") }
                                     val offsuit = villainRange.count { it.endsWith("o") }
-                                    Text("@@{villainRange.size} / 169 unique classes · $pairs pairs · $suited suited · $offsuit offsuit", color = Color.LightGray, fontSize = 11.sp)
+                                    Text("${villainRange.size} / 169 unique classes · $pairs pairs · $suited suited · $offsuit offsuit", color = Color.LightGray, fontSize = 11.sp)
                                     if (rangeInputMode == 1) {
-                                        Text(if (selectedCategories.isEmpty()) "No groups active." else "Active groups: @@{selectedCategories.sorted().joinToString(", ")}", color = Color(0xFFFFD180), fontSize = 11.sp)
+                                        Text(if (selectedCategories.isEmpty()) "No groups active." else "Active groups: ${selectedCategories.sorted().joinToString(", ")}", color = Color(0xFFFFD180), fontSize = 11.sp)
                                     } else {
                                         Text("Matrix edits clear the group tags; the hand selection remains intact.", color = Color.LightGray, fontSize = 10.sp)
                                     }
