@@ -55,6 +55,23 @@ private val streets = listOf(
 )
 
 private val ranks = listOf("A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2")
+private val allHandClasses = (0..12).flatMap { row -> (0..12).map { col -> handAt(row, col) } }.toSet()
+
+private data class HandCategory(val name: String, val description: String, val hands: Set<String>)
+private val handCategories = listOf(
+    HandCategory("Premium", "Top pairs and strongest ace-high hands", setOf("AA", "KK", "QQ", "JJ", "AKs", "AKo")),
+    HandCategory("Broadways", "Two-card hands made from A through T", allHandClasses.filter { hand ->
+        val high = hand.take(1)
+        val low = hand.drop(1).take(1)
+        high in listOf("A", "K", "Q", "J", "T") && low in listOf("A", "K", "Q", "J", "T")
+    }.toSet()),
+    HandCategory("Value", "Strong pairs and strong high-card hands", setOf("AA", "KK", "QQ", "JJ", "TT", "99", "AKs", "AKo", "AQs", "AQo", "AJs", "KQs")),
+    HandCategory("Pocket pairs", "Every pair from deuces through aces", ranks.map { it + it }.toSet()),
+    HandCategory("Suited aces", "All ace-x suited combinations", ranks.drop(1).map { "A" + it + "s" }.toSet()),
+    HandCategory("Suited connectors", "Adjacent suited ranks", setOf("KQs", "QJs", "JTs", "T9s", "98s", "87s", "76s", "65s", "54s")),
+    HandCategory("Speculative", "Suited one-gappers and smaller pairs", setOf("J9s", "T8s", "97s", "86s", "75s", "64s", "53s", "22", "33", "44", "55", "66", "77", "88")),
+    HandCategory("Garbage", "Weak offsuit hands with poor playability", setOf("72o", "82o", "92o", "T2o", "J2o", "Q2o", "32o", "42o", "52o", "62o", "73o", "83o", "93o", "T3o", "J3o", "Q3o", "84o", "94o", "T4o", "J4o", "95o", "T5o"))
+)
 private fun handAt(row: Int, col: Int): String = when {
     row == col -> ranks[row] + ranks[col]
     row < col -> ranks[row] + ranks[col] + "s"
@@ -65,6 +82,7 @@ private fun handAt(row: Int, col: Int): String = when {
 private fun HandWalkthroughApp() {
     var streetIndex by remember { mutableIntStateOf(0) }
     var villainRange by remember { mutableStateOf(setOf<String>()) }
+    var rangeInputMode by remember { mutableIntStateOf(0) }
     var rangeChecked by remember { mutableStateOf(false) }
     var selectedAction by remember { mutableStateOf<String?>(null) }
     var actionEvaluated by remember { mutableStateOf(false) }
@@ -120,9 +138,50 @@ private fun HandWalkthroughApp() {
                         Text(street.question, fontWeight = FontWeight.Bold, fontSize = 17.sp)
 
                         if (streetIndex < 2) {
-                            Text("Select the hands you think Villain can have. Tap cells to include or remove a hand class.", color = Color.LightGray, fontSize = 12.sp)
-                            RangeMatrix(villainRange) { hand ->
-                                villainRange = if (hand in villainRange) villainRange - hand else villainRange + hand
+                            Text("Choose how you want to describe Villain's range.", color = Color.LightGray, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { rangeInputMode = 0 },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (rangeInputMode == 0) MaterialTheme.colorScheme.primary else Color(0xFF34423B), contentColor = if (rangeInputMode == 0) Color(0xFF102019) else Color.White)
+                                ) { Text("Hand matrix", fontSize = 12.sp) }
+                                Button(
+                                    onClick = { rangeInputMode = 1 },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (rangeInputMode == 1) MaterialTheme.colorScheme.primary else Color(0xFF34423B), contentColor = if (rangeInputMode == 1) Color(0xFF102019) else Color.White)
+                                ) { Text("Categories", fontSize = 12.sp) }
+                            }
+                            if (rangeInputMode == 0) {
+                                Text("Tap individual hand classes to include or remove them.", color = Color.LightGray, fontSize = 12.sp)
+                                RangeMatrix(villainRange) { hand ->
+                                    villainRange = if (hand in villainRange) villainRange - hand else villainRange + hand
+                                }
+                            } else {
+                                Text("Select broad hand groups. You can combine categories to build a rough range, then switch to the matrix to refine it.", color = Color.LightGray, fontSize = 12.sp)
+                                handCategories.chunked(2).forEach { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pair.forEach { category ->
+                                            val active = category.hands.all { it in villainRange }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    villainRange = if (active) villainRange - category.hands else villainRange + category.hands
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = if (active) Color(0xFF28745F) else Color.Transparent,
+                                                    contentColor = Color.White
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                            ) {
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text(category.name, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                    Text(category.description, fontSize = 9.sp, lineHeight = 11.sp, color = Color.LightGray)
+                                                }
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(villainRange.size.toString() + " of 169 classes selected", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
