@@ -82,6 +82,7 @@ private fun handAt(row: Int, col: Int): String = when {
 private fun HandWalkthroughApp() {
     var streetIndex by remember { mutableIntStateOf(0) }
     var villainRange by remember { mutableStateOf(setOf<String>()) }
+    var selectedCategories by remember { mutableStateOf(setOf<String>()) }
     var rangeInputMode by remember { mutableIntStateOf(0) }
     var rangeChecked by remember { mutableStateOf(false) }
     var selectedAction by remember { mutableStateOf<String?>(null) }
@@ -94,6 +95,7 @@ private fun HandWalkthroughApp() {
             handsCompleted++
         } else streetIndex++
         villainRange = emptySet()
+        selectedCategories = emptySet()
         rangeChecked = false
         selectedAction = null
         actionEvaluated = false
@@ -155,16 +157,21 @@ private fun HandWalkthroughApp() {
                                 Text("Tap individual hand classes to include or remove them.", color = Color.LightGray, fontSize = 12.sp)
                                 RangeMatrix(villainRange) { hand ->
                                     villainRange = if (hand in villainRange) villainRange - hand else villainRange + hand
+                                    selectedCategories = emptySet()
                                 }
                             } else {
                                 Text("Select broad hand groups. You can combine categories to build a rough range, then switch to the matrix to refine it.", color = Color.LightGray, fontSize = 12.sp)
                                 handCategories.chunked(2).forEach { pair ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         pair.forEach { category ->
-                                            val active = category.hands.all { it in villainRange }
+                                            val active = category.name in selectedCategories
                                             OutlinedButton(
                                                 onClick = {
-                                                    villainRange = if (active) villainRange - category.hands else villainRange + category.hands
+                                                    selectedCategories = if (active) selectedCategories - category.name else selectedCategories + category.name
+                                                    villainRange = handCategories
+                                                        .filter { it.name in selectedCategories }
+                                                        .flatMap { it.hands }
+                                                        .toSet()
                                                 },
                                                 modifier = Modifier.weight(1f),
                                                 colors = ButtonDefaults.outlinedButtonColors(
